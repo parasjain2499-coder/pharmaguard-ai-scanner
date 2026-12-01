@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PharmaGuard AI Scanner</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: #f0f7f4;
+      color: #183b32;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 600px;
+      margin: auto;
+    }
+
+    .header {
+      text-align: center;
+      padding: 20px 10px;
+    }
+
+    .logo {
+      font-size: 42px;
+    }
+
+    h1 {
+      color: #167d56;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      color: #64748b;
+      font-size: 15px;
+    }
+
+    .card {
+      background: white;
+      border-radius: 20px;
+      padding: 24px;
+      margin-top: 20px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.06);
+    }
+
+    .upload-area {
+      border: 2px dashed #8dcbb1;
+      background: #f6fbf8;
+      padding: 30px 15px;
+      text-align: center;
+      border-radius: 16px;
+    }
+
+    input[type="file"] {
+      width: 100%;
+      margin-top: 15px;
+    }
+
+    img {
+      max-width: 100%;
+      max-height: 280px;
+      margin-top: 20px;
+      border-radius: 12px;
+      display: none;
+      object-fit: contain;
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      margin-top: 18px;
+      border: none;
+      border-radius: 12px;
+      background: #16855b;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #106b48;
+    }
+
+    button:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+
+    .result {
+      display: none;
+      margin-top: 20px;
+      padding: 20px;
+      background: #f0faf5;
+      border-radius: 15px;
+    }
+
+    .prediction {
+      padding: 14px;
+      margin: 10px 0;
+      background: white;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .prediction-name {
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+
+    .bar {
+      height: 10px;
+      background: #e5e7eb;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .fill {
+      height: 100%;
+      background: #18a058;
+      border-radius: 10px;
+    }
+
+    .confidence {
+      margin-top: 7px;
+      font-size: 13px;
+      color: #64748b;
+    }
+
+    .status {
+      text-align: center;
+      margin-top: 15px;
+      color: #64748b;
+    }
+
+    .disclaimer {
+      font-size: 12px;
+      line-height: 1.6;
+      color: #64748b;
+      background: #fff7ed;
+      padding: 15px;
+      border-radius: 12px;
+      margin-top: 20px;
+    }
+
+    .reset {
+      background: #64748b;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: #94a3b8;
+      padding: 25px 0;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="header">
+    <div class="logo">💊</div>
+    <h1>PharmaGuard</h1>
+    <div class="subtitle">AI-Powered Medicine Image Scanner</div>
+  </div>
+
+  <div class="card">
+
+    <h2>🔍 Scan Medicine</h2>
+
+    <p>Upload an image of a medicine for AI image classification.</p>
+
+    <div class="upload-area">
+      <div>📷 Select a medicine image</div>
+      <input type="file" id="imageInput" accept="image/*" />
+      <img id="preview" alt="Uploaded medicine image" />
+    </div>
+
+    <button id="scanBtn" onclick="predict()" disabled>
+      Analyze Image
+    </button>
+
+    <div id="status" class="status">
+      Loading AI model...
+    </div>
+
+    <div id="result" class="result">
+      <h3>🧠 AI Analysis Results</h3>
+      <div id="predictions"></div>
+    </div>
+
+    <button class="reset" onclick="resetScanner()">
+      Reset Scanner
+    </button>
+
+    <div class="disclaimer">
+      <strong>Safety Notice:</strong> This scanner uses an experimental
+      image classification model. Predictions may be inaccurate.
+      Do not use AI image predictions to determine medicine safety,
+      dosage, authenticity, or suitability for consumption.
+      Always verify medicine information with its packaging
+      and a qualified pharmacist.
+    </div>
+
+  </div>
+
+  <footer>
+    PharmaGuard | Smart Pharmacy Inventory & AI Innovation
+  </footer>
+
+</div>
+
+<script>
+
+  const MODEL_URL =
+    "https://teachablemachine.withgoogle.com/models/NP6PuNfjH/";
+
+  let model;
+  let selectedImage = null;
+
+  const imageInput = document.getElementById("imageInput");
+  const preview = document.getElementById("preview");
+  const scanBtn = document.getElementById("scanBtn");
+  const status = document.getElementById("status");
+  const result = document.getElementById("result");
+  const predictionsDiv = document.getElementById("predictions");
+
+  async function loadModel() {
+    try {
+      model = await tmImage.load(
+        MODEL_URL + "model.json",
+        MODEL_URL + "metadata.json"
+      );
+
+      status.innerText = "AI model loaded successfully. Upload an image.";
+      scanBtn.disabled = true;
+
+    } catch (error) {
+      status.innerText = "Unable to load AI model. Please refresh and try again.";
+      console.error(error);
+    }
+  }
+
+  imageInput.addEventListener("change", function(event) {
+
+    const file = event.target.files[0];
+
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      status.innerText = "Please select a valid image.";
+      return;
+    }
+
+    selectedImage = file;
+
+    const reader = new FileReader();
+
+    reader.onload = function(e) {
+      preview.src = e.target.result;
+      preview.style.display = "block";
+
+      result.style.display = "none";
+
+      if (model) {
+        scanBtn.disabled = false;
+        status.innerText = "Image ready. Click Analyze Image.";
+      }
+    };
+
+    reader.readAsDataURL(file);
+
+  });
+
+  async function predict() {
+
+    if (!model || !selectedImage) return;
+
+    scanBtn.disabled = true;
+    scanBtn.innerText = "Analyzing...";
+    status.innerText = "AI is analyzing the image...";
+
+    try {
+
+      const predictions = await model.predict(preview);
+
+      predictions.sort((a, b) => b.probability - a.probability);
+
+      predictionsDiv.innerHTML = "";
+
+      predictions.forEach(prediction => {
+
+        const percentage =
+          (prediction.probability * 100).toFixed(2);
+
+        const item = document.createElement("div");
+        item.className = "prediction";
+
+        item.innerHTML = `
+          <div class="prediction-name">
+            ${escapeHTML(prediction.className)}
+          </div>
+
+          <div class="bar">
+            <div class="fill" style="width:${percentage}%"></div>
+          </div>
+
+          <div class="confidence">
+            Confidence: ${percentage}%
+          </div>
+        `;
+
+        predictionsDiv.appendChild(item);
+
+      });
+
+      result.style.display = "block";
+      status.innerText = "Analysis complete.";
+
+    } catch (error) {
+
+      status.innerText = "Analysis failed. Please try another image.";
+      console.error(error);
+
+    }
+
+    scanBtn.disabled = false;
+    scanBtn.innerText = "Analyze Image";
+
+  }
+
+  function escapeHTML(text) {
+    return String(text).replace(/[&<>"']/g, function(char) {
+      return {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[char];
+    });
+  }
+
+  function resetScanner() {
+
+    imageInput.value = "";
+    preview.src = "";
+    preview.style.display = "none";
+
+    selectedImage = null;
+    result.style.display = "none";
+
+    scanBtn.disabled = true;
+    scanBtn.innerText = "Analyze Image";
+
+    status.innerText = model
+      ? "AI model loaded successfully. Upload an image."
+      : "Loading AI model...";
+
+  }
+
+  loadModel();
+
+</script>
+
+</body>
+</html>
