@@ -237,15 +237,18 @@
   const result = document.getElementById("result");
   const predictionsDiv = document.getElementById("predictions");
 
-  async function loadModel() {
+async function loadModel() {
     try {
       model = await tmImage.load(
         MODEL_URL + "model.json",
         MODEL_URL + "metadata.json"
       );
 
-      status.innerText = "AI model loaded successfully. Upload an image.";
-      scanBtn.disabled = true;
+      status.innerText = selectedImage
+        ? "AI model loaded. Ready to analyze."
+        : "AI model loaded successfully. Upload an image.";
+
+      scanBtn.disabled = !selectedImage;
 
     } catch (error) {
       status.innerText = "Unable to load AI model. Please refresh and try again.";
